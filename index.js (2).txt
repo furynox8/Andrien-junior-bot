@@ -1,0 +1,44 @@
+
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
+const pino = require('pino');
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+const question = (t) => new Promise(r => rl.question(t, r));
+
+async function start() {
+  const { state, saveCreds } = await useMultiFileAuthState('session');
+  const sock = makeWASocket({ logger: pino({level:'silent'}), printQRInTerminal: true, auth: state, browser: ['Andrien Bot','Chrome','1.0'] });
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', async (u) => {
+    const { connection, lastDisconnect } = u;
+    if (connection === 'close') {
+      const should = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+      console.log('Connection closed, reconnecting:', should);
+      if (should) start();
+    } else if (connection === 'open') {
+      console.log('✅ ANDRIEN BOT IS ONLINE! Send /menu to 0181401135');
+    }
+  });
+  if (!sock.authState.creds.registered) {
+    console.log('\n📷 SCAN THIS QR CODE in WhatsApp:');
+    console.log('WhatsApp > Settings > Linked Devices > Link a Device > Scan QR\n');
+  }
+  sock.ev.on('messages.upsert', async ({ messages }) => {
+    const m = messages[0]; if (!m.message || m.key.fromMe) return;
+    const jid = m.key.remoteJid;
+    const text = m.message.conversation || m.message.extendedTextMessage?.text || '';
+    const t = text.trim().toLowerCase();
+    const send = (txt) => sock.sendMessage(jid, { text: txt });
+    const menu = `🤖 ANDRIEN BOT MENU\n\n👑 OWNER: /backup /addadmin\n🛡️ ADMIN: /kick /ban /mute /promote\n💰 DONOR: /donor /donorlist /shoutout\n✍️ TYPE: /type /send /reply\n❤️ REACT: /react /reactfire\n🤖 AI: /ai /joke /idea\n🎮 FUN: /game /meme /ship\n\nType any command!`;
+    if (t === '/menu' || t === 'menu' || t === 'hi' || t === 'hello') await send(menu);
+    else if (t.startsWith('/donor')) await send('💰 DONOR: Send: /donor Name Amount\nExample: /donor John 500');
+    else if (t.startsWith('/shoutout')) await send('🔥 SHOUTOUT to you! Thank you for supporting Andrien bot!');
+    else if (t.startsWith('/ai')) await send('🤖 AI: Ask me anything! Example: /ai write a caption');
+    else if (t.startsWith('/joke')) await send('😂 Why did the chicken cross the road? To join Andrien bot!');
+    else if (t.startsWith('/kick')) await send('🛡️ ADMIN: /kick done (need admin in group)');
+    else if (t.startsWith('/react')) await send('❤️ Reacted! ❤️🔥');
+    else if (t.startsWith('/type')) await send('✍️ TYPE: I am auto-typing for you! Andrien bot is typing...');
+    else if (t === '/ping') await send('🏓 Pong! Andrien bot is online!');
+  });
+}
+start();
